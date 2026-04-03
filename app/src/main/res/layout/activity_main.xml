@@ -5,30 +5,33 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     tools:context=".MainActivity">
-    <!-- 스플래시 화면 -->
-
-    <!-- WebView -->
+    <!-- WebView: 스플래시보다 먼저 선언(아래), 스플래시는 위 레이어에서 터치 가로챔 -->
     <WebView
         android:id="@+id/webView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="1.0"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.0" >
+        app:layout_constraintTop_toTopOf="parent" />
 
-    </WebView>
-
+    <!-- 스플래시: 전체 덮음. 제약 없으면 터치/레이아웃 이상이 날 수 있음 -->
     <ImageView
         android:id="@+id/imageSplash"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:clickable="true"
+        android:focusable="true"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
         android:src="@drawable/splash"
         android:visibility="visible"
-        tools:ignore="ImageContrastCheck,MissingConstraints" />
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        tools:ignore="ImageContrastCheck" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
