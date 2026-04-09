@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="네트워크/토큰 진단은 아래 버튼에서 확인하세요."
+        android:textSize="14sp" />
+
+    <Button
+        android:id="@+id/btnOpenFcmDiagnosticsFromPopup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="FCM 진단 화면 열기" />
+</LinearLayout>

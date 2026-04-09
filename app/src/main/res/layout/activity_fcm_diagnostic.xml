@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="FCM 환경 진단"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvDiagNetwork"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="네트워크: 확인 중..." />
+
+        <TextView
+            android:id="@+id/tvDiagPlayServices"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Google Play Services: 확인 중..." />
+
+        <TextView
+            android:id="@+id/tvDiagAutoTime"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="자동 시간 설정: 확인 중..." />
+
+        <TextView
+            android:id="@+id/tvDiagVpn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="VPN 상태: 확인 중..." />
+
+        <TextView
+            android:id="@+id/tvDiagFirewall"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="방화벽/차단 점검: 확인 중..." />
+
+        <TextView
+            android:id="@+id/tvDiagFcmRoute"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="FCM 경로 점검: 확인 중..."
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvDiagToken"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="FCM 토큰 테스트: 확인 중..." />
+
+        <TextView
+            android:id="@+id/tvDiagTokenDetail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="상세 원인: -"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvDiagTopicResub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="토픽 재구독 테스트: 대기"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnDiagCopyTokenError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="원인/스택 복사" />
+
+        <Button
+            android:id="@+id/btnDiagRefresh"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="전체 다시 진단" />
+
+        <Button
+            android:id="@+id/btnDiagTestToken"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="FCM 토큰만 재테스트" />
+
+        <Button
+            android:id="@+id/btnDiagResetAndTestToken"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="deleteToken 후 재테스트" />
+
+        <Button
+            android:id="@+id/btnDiagResubscribeAll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="unsubscribe->subscribe 테스트" />
+
+        <Button
+            android:id="@+id/btnDiagOpenTimeSettings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="시간 설정 열기" />
+
+        <Button
+            android:id="@+id/btnDiagOpenNetworkSettings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="네트워크 설정 열기" />
+
+    </LinearLayout>
+</ScrollView>

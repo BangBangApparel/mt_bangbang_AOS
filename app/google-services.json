@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "988444448332",
+    "project_id": "mtbangbangaos",
+    "storage_bucket": "mtbangbangaos.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:988444448332:android:bb86ab146752a1fb8306e9",
+        "android_client_info": {
+          "package_name": "com.bangbang.mt"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDOZona9MWx08vK1ByxTjf4zTgK-Ye7VUA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

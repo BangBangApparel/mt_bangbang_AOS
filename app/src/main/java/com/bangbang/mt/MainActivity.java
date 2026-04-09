@@ -22,6 +22,9 @@ import android.util.Log;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
 import java.security.NoSuchAlgorithmException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 // 캡처 방지를 위한 import 추가
@@ -34,13 +37,26 @@ import androidx.core.content.ContextCompat;
 import android.Manifest;
 import android.widget.EditText;
 import android.text.InputType;
+import android.widget.Button;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.google.android.gms.tasks.Task;
+import com.google.firebase.messaging.FirebaseMessaging;
+
+import org.json.JSONObject;
 
 public class MainActivity extends AppCompatActivity {
 
+    /** FCM 알림 탭 시 {@link WebView}에 로드할 URL (없으면 {@link #START_URL}) */
+    public static final String EXTRA_WEBVIEW_URL = "com.bangbang.mt.EXTRA_WEBVIEW_URL";
+
+    private static final int REQ_POST_NOTIFICATIONS = 1001;
     private static final int SPLASH_DURATION = 3000; // 스플래시 화면을 표시할 시간 (밀리초 단위)
     /** 웹 scripts/common/constant.js 의 HOST 와 동일 호스트·포트 유지 */
-    private static final String START_URL = "http://59.12.87.60:11700/";
-
+    private static final String START_URL = MobileApiConfig.BASE_URL + "/";
     /**
      * 실제 Chrome(Android)과 유사한 UA — 기본 WebView UA의 "; wv)" 는 서버·캐시가 다르게 동작할 수 있음.
      * AdminLTE+iCheck 는 모바일 뷰포트에서 데스크톱 UA보다 모바일 Chrome UA가 탭·체크 영역에 유리한 경우가 많음.
@@ -54,6 +70,35 @@ public class MainActivity extends AppCompatActivity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable pendingVisibilityNudge;
     private String lastHistoryUrl = "";
+    /** 관리자 FCM 폼 DOM이 늦게 붙거나 SPA 전환 직후일 때 재주입 */
+    private static final long[] ADMIN_FCM_INJECT_DELAYS_MS = {0L, 400L, 1200L, 3000L};
+
+    /**
+     * FCM 알림 탭용 Intent. {@code urlFromFcmData} 가 비면 {@link MobileApiConfig#DAILY_SALES_STATUS_URL} 사용.
+     */
+    public static Intent buildMainLaunchIntent(Context context, @Nullable String urlFromFcmData) {
+        Intent i = new Intent(context, MainActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        i.putExtra(EXTRA_WEBVIEW_URL, resolveOpenUrlFromFcm(urlFromFcmData));
+        return i;
+    }
+
+    private static String resolveOpenUrlFromFcm(@Nullable String hint) {
+        if (hint != null && !hint.trim().isEmpty()) {
+            return hint.trim();
+        }
+        return MobileApiConfig.DAILY_SALES_STATUS_URL;
+    }
+
+    private static String resolveInitialWebUrl(Intent intent) {
+        if (intent != null && intent.hasExtra(EXTRA_WEBVIEW_URL)) {
+            String u = intent.getStringExtra(EXTRA_WEBVIEW_URL);
+            if (u != null && !u.trim().isEmpty()) {
+                return u.trim();
+            }
+        }
+        return START_URL;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,6 +108,11 @@ public class MainActivity extends AppCompatActivity {
         setupScreenCaptureProtection();
 
         setContentView(R.layout.activity_main);
+
+        AppNotificationHelper.ensureDefaultChannel(this);
+        requestPostNotificationsIfNeeded();
+        FcmTopicHelper.subscribeAll(this);
+        FcmTokenRegistrar.registerOnBackground(this);
 
         // 스플래시 이미지를 참조하고 보이는지 확인
         ImageView imageSplash = findViewById(R.id.imageSplash);
@@ -105,6 +155,8 @@ public class MainActivity extends AppCompatActivity {
         webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
         webSettings.setJavaScriptCanOpenWindowsAutomatically(true);
 
+        webView.addJavascriptInterface(new WebBridgeMobileFcm(MainActivity.this), "AndroidBridge");
+
         // WebViewClient 설정 (페이지 로딩 처리)
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -117,6 +169,9 @@ public class MainActivity extends AppCompatActivity {
                 Log.d(TAG, "히스토리 URL 변경: " + url);
                 // SPA 라우트 전환 시에도 일부 화면은 visibility/focus 이후에만 fetch 함 → 짧은 지연 후 이벤트 전달
                 scheduleVisibilityNudge();
+                // onPageFinished 가 다시 오지 않는 경우 관리자 폼에 토큰·deviceId 재주입
+                injectAdminFcmRegisterFields();
+                injectAdminFcmSendAllHook();
             }
 
             @Override
@@ -177,6 +232,8 @@ public class MainActivity extends AppCompatActivity {
                 // 예: 세션 타이머 초기화
                 webView.evaluateJavascript("javascript:if(typeof initSessionTimer === 'function') { initSessionTimer(); }", null);
                 scheduleVisibilityNudge();
+                injectAdminFcmRegisterFields();
+                injectAdminFcmSendAllHook();
             }
 
             @Override
@@ -269,7 +326,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // loadUrl 결과는 비동기 — 실패는 onReceivedError / onReceivedHttpError → showServerErrorPage()
-        webView.loadUrl(START_URL);
+        webView.loadUrl(resolveInitialWebUrl(getIntent()));
 
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             imageSplash.setVisibility(View.GONE);
@@ -346,6 +403,141 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
+     * 관리자 FCM 등록 폼: {@code #admin-fcm-reg-token} 에는 FCM 토큰, {@code #admin-fcm-reg-device-id} 에는 사용자 ID 자동 입력.
+     * 토큰/사용자 ID가 없으면 각 필드에 {@code 없음} 을 넣음.
+     */
+    /** 첫 인자는 FCM 토큰 → {@code #admin-fcm-reg-token}, 둘째는 사용자 ID → {@code #admin-fcm-reg-device-id}. */
+    private static String buildAdminFcmInjectJs(String tokenForField, String userIdForField) {
+        return "(function(){"
+                + "var fcmTokenVal=" + JSONObject.quote(tokenForField) + ";"
+                + "var userIdVal=" + JSONObject.quote(userIdForField) + ";"
+                + "var elToken=document.getElementById('admin-fcm-reg-token');"
+                + "var elDevice=document.getElementById('admin-fcm-reg-device-id');"
+                + "if(elToken)elToken.value=fcmTokenVal;"
+                + "if(elDevice)elDevice.value=userIdVal;"
+                + "})();";
+    }
+
+    private void scheduleAdminFcmInjectJs(String js) {
+        for (long delayMs : ADMIN_FCM_INJECT_DELAYS_MS) {
+            mainHandler.postDelayed(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript(js, null);
+                }
+            }, delayMs);
+        }
+    }
+
+    /** 앱 실행 직후 FCM 등록 토큰을 클립보드에 넣음(다른 앱에 붙여넣기용). */
+    private void copyFcmTokenToClipboardOnLaunch() {
+        FirebaseMessaging.getInstance().getToken()
+                .addOnCompleteListener((Task<String> task) -> {
+                    mainHandler.post(() -> {
+                        String token = null;
+                        if (task.isSuccessful() && task.getResult() != null && !task.getResult().isEmpty()) {
+                            token = task.getResult();
+                        }
+                        if (token == null || token.isEmpty()) {
+                            token = FcmPrefs.getLastFcmToken(MainActivity.this);
+                        }
+                        if (token == null || token.isEmpty()) {
+                            return;
+                        }
+                        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name) + " FCM", token));
+                        }
+                    });
+                });
+    }
+
+    /** 앱 시작 시 전체 공지(FCM 토픽 all) 안내 팝업 */
+    private void showFcmTokenPopupOnLaunch() {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_fcm_token, null);
+        Button btnOpenDiag = dialogView.findViewById(R.id.btnOpenFcmDiagnosticsFromPopup);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("FCM 진단")
+                .setView(dialogView)
+                .setPositiveButton(android.R.string.ok, null)
+                .setCancelable(true)
+                .create();
+        btnOpenDiag.setOnClickListener(v -> {
+            startActivity(new Intent(MainActivity.this, FcmDiagnosticActivity.class));
+            dialog.dismiss();
+        });
+        dialog.show();
+    }
+
+    private void injectAdminFcmRegisterFields() {
+        String pushUserId = FcmPrefs.getPushUserId(MainActivity.this);
+        final String userIdForField = (pushUserId != null && !pushUserId.isEmpty()) ? pushUserId : "없음";
+        String cached = FcmPrefs.getLastFcmToken(MainActivity.this);
+        String cachedForField = (cached != null && !cached.isEmpty()) ? cached : "없음";
+        // getToken() 전에도 캐시로 즉시 채움 (DOM·SPA 타이밍 대비)
+        scheduleAdminFcmInjectJs(buildAdminFcmInjectJs(cachedForField, userIdForField));
+
+        FirebaseMessaging.getInstance().getToken()
+                .addOnCompleteListener((Task<String> task) -> {
+                    String token = null;
+                    if (task.isSuccessful() && task.getResult() != null && !task.getResult().isEmpty()) {
+                        token = task.getResult();
+                    }
+                    if (token == null || token.isEmpty()) {
+                        token = FcmPrefs.getLastFcmToken(MainActivity.this);
+                    }
+                    if (token != null && !token.isEmpty()) {
+                        FcmPrefs.setLastFcmToken(MainActivity.this, token);
+                    }
+                    final String tokenForField = (token != null && !token.isEmpty()) ? token : "없음";
+                    final String js = buildAdminFcmInjectJs(tokenForField, userIdForField);
+                    mainHandler.post(() -> scheduleAdminFcmInjectJs(js));
+                });
+    }
+
+    /** 관리자 send-all 버튼 성공 상태를 감지해 네이티브 알림으로도 보여줌. */
+    private void injectAdminFcmSendAllHook() {
+        final String js =
+                "(function(){"
+                        + "if(window.__mtSendAllHookBound){return;}window.__mtSendAllHookBound=true;"
+                        + "function bind(){"
+                        + "var btn=document.getElementById('admin-fcm-send-all-btn');"
+                        + "if(!btn){return false;}"
+                        + "if(btn.__mtBound){return true;}btn.__mtBound=true;"
+                        + "btn.addEventListener('click',function(){"
+                        + "var titleEl=document.getElementById('admin-fcm-all-title');"
+                        + "var bodyEl=document.getElementById('admin-fcm-all-body');"
+                        + "var statusEl=document.getElementById('admin-fcm-send-all-status');"
+                        + "var title=(titleEl&&titleEl.value)||'';"
+                        + "var body=(bodyEl&&bodyEl.value)||'';"
+                        + "var n=0;"
+                        + "var t=setInterval(function(){"
+                        + "n++;"
+                        + "if(!statusEl){statusEl=document.getElementById('admin-fcm-send-all-status');}"
+                        + "var s=(statusEl&&statusEl.textContent)||'';"
+                        + "if(s.indexOf('전송 완료')!==-1){"
+                        + "clearInterval(t);"
+                        + "if(window.AndroidBridge&&AndroidBridge.showFcmApiResult){"
+                        + "var p={status:'ok',targetUserId:'all',sent:1,results:[{topic:'all'}],warning:'제목: '+title+'\\n내용: '+body};"
+                        + "AndroidBridge.showFcmApiResult(JSON.stringify(p));"
+                        + "}"
+                        + "}"
+                        + "if(s.indexOf('실패:')!==-1||n>40){clearInterval(t);}"
+                        + "},300);"
+                        + "});"
+                        + "return true;"
+                        + "}"
+                        + "if(bind()){return;}"
+                        + "var tries=0;"
+                        + "var timer=setInterval(function(){tries++;if(bind()||tries>20){clearInterval(timer);}},500);"
+                        + "})();";
+        mainHandler.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    /**
      * 화면 캡처 방지 설정
      */
     private void setupScreenCaptureProtection() {
@@ -381,6 +573,47 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void requestPostNotificationsIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        ActivityCompat.requestPermissions(
+                this,
+                new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                REQ_POST_NOTIFICATIONS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+            @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_POST_NOTIFICATIONS) {
+            return;
+        }
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            FcmTopicHelper.subscribeAll(this);
+            FcmTokenRegistrar.registerOnBackground(this);
+        } else {
+            Log.d(TAG, "POST_NOTIFICATIONS 거부됨 — 알림이 표시되지 않을 수 있음");
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (webView != null && intent != null && intent.hasExtra(EXTRA_WEBVIEW_URL)) {
+            String u = intent.getStringExtra(EXTRA_WEBVIEW_URL);
+            if (u != null && !u.trim().isEmpty()) {
+                webView.loadUrl(u.trim());
+            }
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -392,6 +625,8 @@ public class MainActivity extends AppCompatActivity {
         if (webView != null) {
             scheduleVisibilityNudge();
         }
+        // send-all 수신 보장을 위해 복귀 시점에도 토픽 구독 재확인
+        FcmTopicHelper.subscribeAll(this);
     }
 
     @Override
