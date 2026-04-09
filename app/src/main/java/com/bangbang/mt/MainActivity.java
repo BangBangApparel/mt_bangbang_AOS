@@ -54,7 +54,6 @@ public class MainActivity extends AppCompatActivity {
     public static final String EXTRA_WEBVIEW_URL = "com.bangbang.mt.EXTRA_WEBVIEW_URL";
 
     private static final int REQ_POST_NOTIFICATIONS = 1001;
-    private static final int SPLASH_DURATION = 3000; // 스플래시 화면을 표시할 시간 (밀리초 단위)
     /** 웹 scripts/common/constant.js 의 HOST 와 동일 호스트·포트 유지 */
     private static final String START_URL = MobileApiConfig.BASE_URL + "/";
     /**
@@ -114,8 +113,11 @@ public class MainActivity extends AppCompatActivity {
         FcmTopicHelper.subscribeAll(this);
         FcmTokenRegistrar.registerOnBackground(this);
 
-        // 스플래시 이미지를 참조하고 보이는지 확인
+        // 내부 스플래시는 사용하지 않음(SplashActivity에서 처리)
         ImageView imageSplash = findViewById(R.id.imageSplash);
+        if (imageSplash != null) {
+            imageSplash.setVisibility(View.GONE);
+        }
 
         webView = findViewById(R.id.webView);
         WebSettings webSettings = webView.getSettings();
@@ -328,11 +330,8 @@ public class MainActivity extends AppCompatActivity {
         // loadUrl 결과는 비동기 — 실패는 onReceivedError / onReceivedHttpError → showServerErrorPage()
         webView.loadUrl(resolveInitialWebUrl(getIntent()));
 
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            imageSplash.setVisibility(View.GONE);
-            webView.bringToFront();
-            webView.requestFocus(View.FOCUS_DOWN);
-        }, SPLASH_DURATION);
+        webView.bringToFront();
+        webView.requestFocus(View.FOCUS_DOWN);
     }
 
     /**
@@ -648,4 +647,5 @@ public class MainActivity extends AppCompatActivity {
             super.onBackPressed();
         }
     }
+
 }

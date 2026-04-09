@@ -74,4 +74,26 @@ public class WebBridgeMobileFcm {
             }
         });
     }
+
+    /** 네이티브에서 서버 세션 연장 (/api/users/reset-session-timer). */
+    @JavascriptInterface
+    public void resetSessionTimerNative() {
+        java.util.concurrent.Executors.newSingleThreadExecutor()
+                .execute(SessionHttpClient::resetSessionTimer);
+    }
+
+    /** 네이티브 로그아웃: 서버 세션 종료 + 쿠키 삭제 + 로그인 화면 이동. */
+    @JavascriptInterface
+    public void logoutNative() {
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            SessionHttpClient.logout();
+            SessionCookieBridge.clearAll(appContext);
+            mainHandler.post(() -> {
+                Intent i = new Intent(activity, LoginActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                activity.startActivity(i);
+                activity.finish();
+            });
+        });
+    }
 }
